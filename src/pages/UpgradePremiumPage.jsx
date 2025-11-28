@@ -26,10 +26,13 @@ function PremiumUpgradePage() {
     { text: "Early Access to New Features", icon: Check },
   ];
 
+  // 🔥 Redirect to Render Payment Page
+  const redirectToPayment = () => {
+    window.location.href = "https://my-app-76fv.onrender.com/txn";
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* --- Header/Navigation Area --- */}
-
       {/* --- Main Content Area (Two-Column Layout) --- */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-16">
         <div className="lg:flex lg:space-x-12">
@@ -53,7 +56,7 @@ function PremiumUpgradePage() {
               your body and lifestyle.
             </p>
 
-            {/* Benefits List (Enhanced Presentation) */}
+            {/* Benefits List */}
             <div className="space-y-4">
               <h3 className="text-xl font-bold text-gray-800 border-b pb-2 mb-4">
                 What's Included?
@@ -71,9 +74,10 @@ function PremiumUpgradePage() {
             </div>
           </div>
 
-          {/* Right Column: Pricing Card (High-Conversion Focus) */}
+          {/* Right Column: Pricing Card */}
           <div className="lg:w-5/12 flex justify-center lg:justify-end">
             <div className="w-full max-w-md bg-white p-8 md:p-10 rounded-2xl shadow-2xl border border-indigo-100 transform hover:shadow-indigo-300/40 transition duration-300">
+
               <div className="text-center mb-6">
                 <h2 className="text-3xl font-extrabold text-gray-900 mb-1">
                   Start Your Upgrade Today
@@ -83,7 +87,7 @@ function PremiumUpgradePage() {
                 </p>
               </div>
 
-              {/* Price Block (Primary Focus) */}
+              {/* Price Block */}
               <div className="bg-indigo-600 p-6 rounded-xl mb-6 text-center shadow-lg">
                 <p className="text-sm uppercase font-semibold text-indigo-200 mb-1">
                   Special Introductory Offer
@@ -104,17 +108,15 @@ function PremiumUpgradePage() {
                 </p>
               </div>
 
-              {/* Call to Action Button */}
+              {/* 🔥 Call to Action Button */}
               <button
                 className="w-full bg-yellow-400 hover:bg-yellow-500 text-indigo-900 font-extrabold py-4 px-4 rounded-xl shadow-xl transition duration-200 transform hover:scale-[1.01]"
-                onClick={() =>
-                  console.log("Initiating secure subscription process...")
-                }
+                onClick={redirectToPayment}
               >
                 Get Instant Access Now
               </button>
 
-              {/* Trust/Security Note */}
+              {/* Security Note */}
               <div className="flex items-center justify-center mt-4">
                 <Lock className="w-4 h-4 text-green-500 mr-2" />
                 <p className="text-xs text-gray-500 font-medium">
@@ -135,7 +137,7 @@ function PremiumUpgradePage() {
   );
 }
 
-// NOTE: Adding 'Lock' icon import for completeness (assuming it's available in lucide-react)
+// Lock Icon
 const Lock = ({ className }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"

@@ -1,203 +1,191 @@
-import React, { useState, useEffect } from "react";
-// Assuming you are using a library like 'lucide-react' for icons
-import { ArrowLeft, Droplet } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { auth, db } from "../firebase";
+import { doc, getDoc } from "firebase/firestore";
+import waterData from "../data/waterQuality.json";
+import { ArrowLeft, Droplets } from "lucide-react";
 
-// --- Mock/Placeholder Dependencies for pure JSX environment ---
-// 1. Mock Data: This replaces the external import 'waterData.json'
-const mockWaterData = {
-  cities: [
-    {
-      name: "New Delhi",
-      state: "Delhi",
-      waterQuality: {
-        rating: "Poor (C)",
-        description:
-          "High levels of Total Dissolved Solids (TDS) and moderate hardness indicate non-potability without filtration.",
-        ph: 7.2,
-        tds: 550, // ppm
-        hardness: 250, // mg/L
-        chlorine: 0.5, // mg/L
-      },
-    },
-    {
-      name: "Mumbai",
-      state: "Maharashtra",
-      waterQuality: {
-        rating: "Good (A)",
-        description:
-          "The water quality is generally good, meeting most standard health parameters.",
-        ph: 7.0,
-        tds: 180,
-        hardness: 100,
-        chlorine: 0.3,
-      },
-    },
-    {
-      name: "Chennai",
-      state: "Tamil Nadu",
-      waterQuality: {
-        rating: "Fair (B)",
-        description:
-          "Acceptable for drinking, though pH is slightly high. Regular monitoring is advised.",
-        ph: 8.0,
-        tds: 300,
-        hardness: 150,
-        chlorine: 0.4,
-      },
-    },
-  ],
-};
-
-const useNavigate = () => (path) => console.log("NAVIGATE:", path);
-const Card = ({ children, className = "" }) => (
-  <div className={`bg-white p-6 md:p-8 rounded-xl shadow-lg ${className}`}>
-    {children}
-  </div>
-);
-const Button = ({ children, onClick, className = "" }) => (
-  <button
-    onClick={onClick}
-    className={`p-2 rounded-full hover:bg-gray-100 transition ${className}`}
-  >
-    {children}
-  </button>
-);
-// ----------------------------------------------------------------
-
-/**
- * Renders the Water Quality City Selection page with data display.
- */
-function WaterQualitySelection() {
+const WaterQualityPage = () => {
   const navigate = useNavigate();
-  // State is defined without TypeScript annotations
+
   const [selectedCity, setSelectedCity] = useState("");
   const [waterQuality, setWaterQuality] = useState(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [showDropdown, setShowDropdown] = useState(false);
 
-  /**
-   * Handles the city selection and updates the water quality data.
-   * @param {string} city - The name of the selected city.
-   */
+
+  useEffect(() => {
+    const loadUserCity = async () => {
+      const user = auth.currentUser;
+
+      if (!user) return navigate("/auth");
+
+      const ref = doc(db, "users", user.uid);
+      const snap = await getDoc(ref);
+
+      if (snap.exists()) {
+        const userCity = snap.data().city || "";
+        setSelectedCity(userCity);
+
+        const found = waterData.cities.find(
+          (c) => c.name.toLowerCase() === userCity.toLowerCase()
+        );
+
+        if (found) setWaterQuality(found.waterQuality);
+      }
+    };
+
+    loadUserCity();
+  }, [navigate]);
+
+
+  const filteredCities = waterData.cities.filter((c) =>
+    c.name.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+
   const handleCitySelect = (city) => {
     setSelectedCity(city);
-    const cityData = mockWaterData.cities.find((c) => c.name === city);
-    // Use optional chaining style check for safety in JS
-    setWaterQuality(cityData ? cityData.waterQuality : null);
+    setSearchTerm("");
+    setShowDropdown(false);
+
+    const found = waterData.cities.find((c) => c.name === city);
+    if (found) setWaterQuality(found.waterQuality);
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* --- Header/Navigation Bar --- */}
+    <div className="min-h-screen bg-white">
+      
+      {/* Header */}
+      <header className="bg-white border-b shadow-sm">
+        <div className="max-w-5xl mx-auto px-4 py-4 flex items-center gap-4">
+          <button
+            onClick={() => navigate("/dashboard")}
+            className="p-2 rounded hover:bg-gray-200"
+          >
+            <ArrowLeft className="w-5 h-5 text-black" />
+          </button>
+          <h1 className="text-xl font-semibold text-black">Water Quality</h1>
+        </div>
+      </header>
 
-      {/* --- Main Content Area --- */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-12">
-        {/* Selection Card */}
-        <Card className="max-w-lg mx-auto">
-          {/* Card Header/Title */}
+      {/* Main */}
+      <main className="max-w-3xl mx-auto px-4 py-8">
+        <div className="bg-white shadow-lg border rounded-xl p-6">
+
+          {/* Title Section */}
           <div className="flex items-center mb-6">
-            <div className="p-3 rounded-xl bg-blue-100 mr-3">
-              <Droplet className="w-6 h-6 text-blue-600" />
+            <div className="w-12 h-12 bg-blue-200 rounded-xl flex items-center justify-center mr-3">
+              <Droplets className="w-6 h-6 text-blue-700" />
             </div>
             <div>
-              <h2 className="text-2xl font-bold text-gray-900">
-                Water Quality Metrics
-              </h2>
-              <p className="text-sm text-gray-500">
-                Select your city to view local data
+              <h2 className="text-2xl font-bold text-black">Select Your City</h2>
+              <p className="text-gray-700 text-sm">
+                Search or choose from the list
               </p>
             </div>
           </div>
 
-          {/* City Selection Input (converted from text input to select dropdown) */}
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="city"
-                className="block text-sm font-medium text-gray-700 mb-2"
-              >
-                City
-              </label>
-              <select
-                id="city"
-                className="w-full h-12 px-4 rounded-lg border border-gray-300 bg-white text-gray-900 focus:ring-blue-500 focus:border-blue-500 transition duration-150 shadow-sm"
-                value={selectedCity}
-                onChange={(e) => handleCitySelect(e.target.value)}
-              >
-                <option value="">-- Select a city --</option>
-                {mockWaterData.cities.map((city) => (
-                  <option key={city.name} value={city.name}>
-                    {city.name}, {city.state}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Search + Dropdown */}
+          <div className="mb-4 relative">
+            <label className="text-sm font-medium text-black">City</label>
 
-            {/* Water Quality Display (Logic copied and styled from EnvironmentalData) */}
-            {waterQuality && (
-              <div className="mt-6 space-y-4 pt-4 border-t border-gray-100">
-                {/* Overall Rating */}
-                <div className="p-4 bg-blue-50 rounded-lg shadow-inner">
-                  <div className="text-sm font-medium text-gray-500 mb-1">
-                    Overall Rating
-                  </div>
-                  <div
-                    className={`text-3xl font-bold ${
-                      waterQuality.rating.includes("Poor")
-                        ? "text-red-600"
-                        : "text-blue-600"
-                    }`}
-                  >
-                    {waterQuality.rating}
-                  </div>
-                </div>
+            <input
+              type="text"
+              placeholder={selectedCity || "Start typing..."}
+              className="w-full h-12 mt-2 border border-gray-400 rounded-lg px-4
+                         bg-white text-black shadow-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-300"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setShowDropdown(true);
+              }}
+              onFocus={() => setShowDropdown(true)}
+            />
 
-                <div className="text-sm text-gray-600">
-                  {waterQuality.description}
-                </div>
-
-                {/* Metrics Grid */}
-                <div className="grid grid-cols-2 gap-3 mt-4">
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                    <div className="text-xs text-gray-500 mb-1">pH Level</div>
-                    <div className="text-xl font-semibold text-gray-800">
-                      {waterQuality.ph}
+            {/* Filtered Results Dropdown */}
+            {showDropdown && searchTerm && (
+              <div className="absolute w-full bg-white border border-gray-300 rounded-lg shadow-lg mt-1 max-h-60 overflow-y-auto z-20">
+                {filteredCities.length > 0 ? (
+                  filteredCities.map((city) => (
+                    <div
+                      key={city.name}
+                      onClick={() => handleCitySelect(city.name)}
+                      className="px-4 py-3 cursor-pointer hover:bg-gray-200 text-black"
+                    >
+                      {city.name}, {city.state}
                     </div>
-                  </div>
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                    <div className="text-xs text-gray-500 mb-1">TDS (ppm)</div>
-                    <div className="text-xl font-semibold text-gray-800">
-                      {waterQuality.tds}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                    <div className="text-xs text-gray-500 mb-1">
-                      Hardness (mg/L)
-                    </div>
-                    <div className="text-xl font-semibold text-gray-800">
-                      {waterQuality.hardness}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                    <div className="text-xs text-gray-500 mb-1">
-                      Chlorine (mg/L)
-                    </div>
-                    <div className="text-xl font-semibold text-gray-800">
-                      {waterQuality.chlorine}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {!selectedCity && (
-              <div className="p-4 text-center text-gray-500 bg-gray-100 rounded-lg">
-                Please select a city to view its latest water quality report.
+                  ))
+                ) : (
+                  <div className="px-4 py-3 text-gray-600">No matching results</div>
+                )}
               </div>
             )}
           </div>
-        </Card>
+
+          {/* Water Data Display */}
+          {waterQuality && (
+            <div className="mt-6 space-y-6 border-t pt-6">
+
+              {/* Rating */}
+              <div className="bg-blue-100 p-4 rounded-lg">
+                <div className="text-sm text-black">Overall Rating</div>
+                <div
+                  className={`text-3xl font-extrabold mt-1 ${
+                    waterQuality.rating.includes("Poor")
+                      ? "text-red-700"
+                      : "text-blue-700"
+                  }`}
+                >
+                  {waterQuality.rating}
+                </div>
+              </div>
+
+              <p className="text-black text-sm">{waterQuality.description}</p>
+
+              {/* Metrics Grid */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="bg-gray-100 p-4 rounded-lg border">
+                  <p className="text-xs text-gray-700">pH Level</p>
+                  <p className="text-xl font-semibold text-black">
+                    {waterQuality.ph}
+                  </p>
+                </div>
+
+                <div className="bg-gray-100 p-4 rounded-lg border">
+                  <p className="text-xs text-gray-700">TDS (ppm)</p>
+                  <p className="text-xl font-semibold text-black">
+                    {waterQuality.tds}
+                  </p>
+                </div>
+
+                <div className="bg-gray-100 p-4 rounded-lg border">
+                  <p className="text-xs text-gray-700">Hardness (mg/L)</p>
+                  <p className="text-xl font-semibold text-black">
+                    {waterQuality.hardness}
+                  </p>
+                </div>
+
+                <div className="bg-gray-100 p-4 rounded-lg border">
+                  <p className="text-xs text-gray-700">Chlorine (mg/L)</p>
+                  <p className="text-xl font-semibold text-black">
+                    {waterQuality.chlorine}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Default Info */}
+          {!selectedCity && !searchTerm && (
+            <div className="mt-6 bg-gray-200 p-4 text-center text-black rounded-lg">
+              Start typing to search for any city's water-quality report.
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );
-}
+};
 
-export default WaterQualitySelection;
+export default WaterQualityPage;

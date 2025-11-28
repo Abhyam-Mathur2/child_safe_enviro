@@ -1,129 +1,141 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-// Assuming you are using a library like 'lucide-react' for icons
+
+import { auth, db } from "../../firebase";
+import { doc, getDoc } from "firebase/firestore";
+
 import {
   Heart,
-  Droplet,
-  Cloud,
-  FileText,
-  Crown,
   Activity,
   SunMedium,
+  Droplet,
+  FileText,
+  Cloud,
+  Crown,
 } from "lucide-react";
 
-// --- Data for a small health snapshot (Simulated) ---
-const healthSnapshot = {
-  heartRate: 72,
-  stepsToday: 5120,
-  sleepScore: 8.1,
-};
+// Single snapshot card
+const HealthCard = ({ Icon, value, unit, label, color }) => (
+  <div className="flex items-center space-x-3 p-4 bg-white rounded-xl shadow">
+    <div className={`p-3 rounded-full bg-${color}-100`}>
+      <Icon className={`w-6 h-6 text-${color}-600`} />
+    </div>
+    <div>
+      <p className="text-xl font-bold text-black">
+        {value}
+        {unit && <span className="text-sm font-normal ml-1">{unit}</span>}
+      </p>
+      <p className="text-sm text-gray-500">{label}</p>
+    </div>
+  </div>
+);
 
-// --- Helper component for the Feature Cards (PASTED MODIFIED VERSION HERE) ---
+// Feature Card
 const FeatureCard = ({
   icon: Icon,
   title,
   subtitle,
   description,
-  isPremium = false,
+  locked = false,
   onClick,
-  themeClasses = {}, // New prop for custom styling
+  themeClasses = {},
 }) => {
-  const navigate = useNavigate(); // Base styling for the card
-
-  const baseClasses =
-    "p-6 rounded-2xl shadow-lg h-full transition duration-300 flex flex-col justify-between"; // Conditional styling for Premium vs. Standard (using default values if not provided)
-
-  const cardClasses = isPremium
-    ? `${baseClasses} bg-yellow-50 border-2 border-yellow-300 hover:shadow-xl`
-    : `${baseClasses} ${
-        themeClasses.card || "bg-white border border-gray-100"
-      } hover:shadow-xl`; // Clickable/Interactive styling
-
-  const clickableClasses =
-    onClick && !isPremium
-      ? "cursor-pointer transform hover:-translate-y-1"
-      : ""; // Color classes for standard vs. custom themes
-
-  const titleColor = isPremium
-    ? "text-yellow-700"
-    : themeClasses.title || "text-gray-900";
-  const subtitleColor = isPremium
-    ? "text-yellow-500"
-    : themeClasses.subtitle || "text-indigo-400"; // Icon styling using a subtle gradient or solid background
-
-  const iconBg = isPremium
-    ? "bg-yellow-200"
-    : themeClasses.iconBg || "bg-indigo-50";
-  const iconColor = isPremium
-    ? "text-yellow-600"
-    : themeClasses.iconColor || "text-indigo-600"; // Determine the click handler for the card
-
-  const handleClick = isPremium
-    ? (e) => {
-        e.stopPropagation();
-        navigate("/upgrade-premium");
-      }
-    : onClick;
-
   return (
-    <div className={`${cardClasses} ${clickableClasses}`} onClick={handleClick}>
+    <div
+      className={`p-6 rounded-2xl shadow-lg h-full transition duration-300 flex flex-col justify-between cursor-pointer 
+      ${locked ? "bg-yellow-50 border-2 border-yellow-300" : themeClasses.card || "bg-white border border-gray-100"}
+      hover:shadow-xl`}
+      onClick={onClick}
+    >
       <div>
-        {/* Icon and Title */}
         <div className="flex items-start mb-4">
-          <div className={`p-3 rounded-xl ${iconBg} mr-4`}>
-            <Icon className={`w-6 h-6 ${iconColor}`} />
+          <div
+            className={`p-3 rounded-xl ${
+              locked ? "bg-yellow-200" : themeClasses.iconBg || "bg-indigo-50"
+            } mr-4`}
+          >
+            <Icon
+              className={`w-6 h-6 ${
+                locked
+                  ? "text-yellow-600"
+                  : themeClasses.iconColor || "text-indigo-600"
+              }`}
+            />
           </div>
 
           <div>
-            <h3 className={`text-xl font-bold ${titleColor}`}>{title}</h3>
-
-            <p className={`text-sm font-medium ${subtitleColor}`}>{subtitle}</p>
+            <h3
+              className={`text-xl font-bold ${
+                locked ? "text-yellow-700" : themeClasses.title || "text-black"
+              }`}
+            >
+              {title}
+            </h3>
+            <p
+              className={`text-sm font-medium ${
+                locked ? "text-yellow-500" : themeClasses.subtitle || "text-indigo-400"
+              }`}
+            >
+              {subtitle}
+            </p>
           </div>
         </div>
-        {/* Description */}
-        <p className="text-sm text-gray-600 mt-2">{description}</p>
+
+        <p className="text-sm text-black mt-2">{description}</p>
       </div>
-      {/* Premium Upgrade Button (Conditional) */}
-      {isPremium && (
-        <button
-          className="mt-6 w-full bg-yellow-500 hover:bg-yellow-600 text-white font-semibold py-3 px-4 rounded-xl text-sm transition duration-200 shadow-md"
-          onClick={(e) => {
-            e.stopPropagation();
-            navigate("/upgrade-premium");
-          }}
-        >
-          <div className="flex items-center justify-center">
-            <Crown className="w-4 h-4 mr-2 fill-current" />
-            Upgrade to Premium
-          </div>
-        </button>
-      )}
     </div>
   );
 };
 
-/**
- * Renders the main HealthPro User Dashboard View with modern UI.
- */
 function DashboardPage() {
   const navigate = useNavigate();
-  const userName = "Akshat Negi";
 
-  const renderHealthStat = (Icon, value, unit, label, color) => (
-    <div className="flex items-center space-x-3 p-4 bg-white rounded-xl shadow-sm">
-      <div className={`p-3 rounded-full ${color}-100`}>
-        <Icon className={`w-6 h-6 ${color}-600`} />
-      </div>
+  const [userName, setUserName] = useState("User");
+  const [city, setCity] = useState("");
+  const [isPremiumUser, setIsPremiumUser] = useState(false);
+  const [loadingUser, setLoadingUser] = useState(true);
 
-      <div>
-        <p className="text-xl font-bold text-gray-900">
-          {value}
-          <span className="text-sm font-normal ml-1">{unit}</span>
-        </p>
-        <p className="text-sm text-gray-500">{label}</p>
-      </div>
-    </div>
-  ); // --- NEW Theme objects for Water and Air Quality ---
+  const [snapshot, setSnapshot] = useState(null);
+
+  // ---------------- FIRESTORE FETCH ----------------
+  useEffect(() => {
+    const fetchUser = async () => {
+      try {
+        const currentUser = auth.currentUser;
+        if (!currentUser) return;
+
+        const userRef = doc(db, "users", currentUser.uid);
+        const snapshotDoc = await getDoc(userRef);
+
+        if (snapshotDoc.exists()) {
+          const data = snapshotDoc.data();
+
+          // Name
+          setUserName(`${data.firstName} ${data.lastName}` || "User");
+          setCity(data.city || "");
+
+          // Premium check
+          const premium =
+            data.subscriptionActive === true ||
+            data.subscriptionStatus === true;
+          setIsPremiumUser(premium);
+
+          // -----------------------
+          // FETCH HEALTH SNAPSHOT
+          // -----------------------
+          if (data.latestHealthCheck && premium) {
+            setSnapshot(data.latestHealthCheck);
+          }
+        }
+      } catch (error) {
+        console.error("Dashboard fetch error:", error);
+      } finally {
+        setLoadingUser(false);
+      }
+    };
+
+    fetchUser();
+  }, []);
 
   const waterTheme = {
     card: "bg-blue-50 border border-blue-200",
@@ -139,122 +151,162 @@ function DashboardPage() {
     iconColor: "text-sky-600",
     title: "text-sky-800",
     subtitle: "text-sky-500",
-  }; // --------------------------------------------------------
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
-      {/* Welcome Block & Greeting */}
-      <div className="mb-8 md:mb-10">
-        <h1 className="text-3xl md:text-4xl font-extrabold text-gray-900 mb-1">
-          Hello, <span className="text-indigo-600">{userName}!</span>
-          👋
-        </h1>
+  };
 
-        <p className="text-lg text-gray-600">
-          Your personalized Health Snapshot and environment monitors for today.
+  if (loadingUser) {
+    return (
+      <div className="w-full h-screen flex items-center justify-center">
+        <p className="text-xl font-semibold text-black">
+          Loading your dashboard...
         </p>
       </div>
-      --- {/* Health Snapshot Section */}
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-10">
+      {/* Greeting */}
       <div className="mb-10">
-        <h2 className="text-2xl font-semibold text-gray-800 mb-4">
-          Health Snapshot
-        </h2>
+        <h1 className="text-3xl font-extrabold text-black">
+          Hello, <span className="text-indigo-600">{userName}</span> 👋
+        </h1>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          {renderHealthStat(
-            Heart,
-            healthSnapshot.heartRate,
-            "bpm",
-            "Resting Heart Rate",
-            "red"
-          )}
-
-          {renderHealthStat(
-            Activity,
-            healthSnapshot.stepsToday.toLocaleString(),
-            "steps",
-            "Activity Today",
-            "green"
-          )}
-
-          {renderHealthStat(
-            SunMedium,
-            healthSnapshot.sleepScore,
-            "/10",
-            "Avg. Sleep Score",
-            "purple"
-          )}
-        </div>
+        <p className="text-lg text-black mt-2">
+          Your city: <span className="text-indigo-600">{city}</span>
+        </p>
       </div>
-      --- {/* Feature Cards Grid */}
-      <div className="mb-10">
-        <h2 className="text-2xl font-semibold text-gray-800 mb-4">
-          Environmental & Health Tools
+
+      {/* ---------------- Premium Health Snapshot ---------------- */}
+      {isPremiumUser && snapshot && (
+        <div className="mb-12">
+          <h2 className="text-2xl font-semibold text-black mb-4">
+            Your Health Snapshot
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+            <HealthCard
+              Icon={Heart}
+              value={snapshot.heartRate || "—"}
+              unit="bpm"
+              label="Resting Heart Rate"
+              color="red"
+            />
+
+            <HealthCard
+              Icon={Activity}
+              value={snapshot.steps || snapshot.stepsToday || "—"}
+              unit="steps"
+              label="Daily Activity"
+              color="green"
+            />
+
+            <HealthCard
+              Icon={SunMedium}
+              value={snapshot.SleepScore || "—"}
+              unit="/100"
+              label="Sleep Score"
+              color="purple"
+            />
+          </div>
+
+          {/* More Premium Metrics */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-6">
+            <HealthCard
+              Icon={Droplet}
+              value={snapshot.BMI || "—"}
+              unit=""
+              label="BMI"
+              color="blue"
+            />
+
+            <HealthCard
+              Icon={SunMedium}
+              value={snapshot.TDEE || "—"}
+              unit=" kcal"
+              label="Daily Energy Expenditure"
+              color="orange"
+            />
+
+            <HealthCard
+              Icon={Heart}
+              value={snapshot.HeartRisk || "—"}
+              unit=""
+              label="Heart Health Risk"
+              color="rose"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Tools */}
+      <div className="mb-12">
+        <h2 className="text-2xl font-semibold text-black mb-4">
+          Tools & Insights
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <FeatureCard
             icon={Droplet}
             title="Water Quality 💧"
-            subtitle="Check by city"
-            description={
-              <>
-                Current status: **Good (TDS: 150ppm)**. View up-to-date water
-                quality data for your specified location.
-              </>
-            }
+            subtitle="City Based"
+            description="Check your water quality instantly."
             onClick={() => navigate("/water-quality")}
-            themeClasses={waterTheme} // Applied new theme
+            themeClasses={waterTheme}
+            locked={false}
           />
 
           <FeatureCard
             icon={Cloud}
-            title="Air Quality Index 💨"
-            subtitle="Real-time pollution"
-            description={
-              <>
-                Current AQI: **45 (Good)**. Monitor real-time Air Quality Index
-                (AQI) and pollution levels in your area.
-              </>
-            }
+            title="Air Quality 💨"
+            subtitle="Live AQI"
+            description="Monitor current pollution levels."
             onClick={() => navigate("/air-quality")}
-            themeClasses={airTheme} // Applied new theme
+            themeClasses={airTheme}
+            locked={false}
           />
 
           <FeatureCard
             icon={FileText}
-            title="Personalized Health Report"
-            subtitle="Premium only feature"
-            description="Unlock AI-powered analysis of your biometrics and tailored lifestyle advice."
-            isPremium={true}
+            title="Health Report"
+            subtitle={isPremiumUser ? "Premium Unlocked ✔" : "Premium Only"}
+            description={
+              isPremiumUser
+                ? "Click to see your AI-powered detailed report."
+                : "Subscribe to unlock your personalized report."
+            }
+            locked={!isPremiumUser}
+            onClick={() =>
+              navigate(isPremiumUser ? "/health-checkup" : "/upgrade-premium")
+            }
           />
         </div>
       </div>
-      ---
-      {/* Premium Upgrade Banner (More prominent, gradient background) */}
-      <div className="p-8 md:p-10 rounded-3xl bg-gradient-to-r from-indigo-700 to-blue-600 shadow-2xl">
-        <div className="flex flex-col md:flex-row items-center justify-between space-y-4 md:space-y-0 md:space-x-8">
-          <div className="flex items-center space-x-5">
-            <Crown className="w-12 h-12 text-yellow-300 fill-yellow-300" />
 
-            <div>
-              <h2 className="text-2xl md:text-3xl font-extrabold text-white mb-1">
-                Unlock HealthPro Premium
-              </h2>
-
-              <p className="text-lg text-indigo-100 font-medium">
-                Get unlimited reports and priority support for just ₹85/month!
-              </p>
+      {/* Premium Banner */}
+      {!isPremiumUser && (
+        <div className="p-8 rounded-3xl bg-gradient-to-r from-indigo-700 to-blue-600 shadow-xl">
+          <div className="flex items-center justify-between flex-col md:flex-row gap-4">
+            <div className="flex items-center gap-4">
+              <Crown className="w-12 h-12 text-yellow-300" />
+              <div>
+                <h2 className="text-2xl font-bold text-white">
+                  Unlock HealthPro Premium
+                </h2>
+                <p className="text-indigo-100">
+                  Get AI reports & priority support — ₹85/month
+                </p>
+              </div>
             </div>
-          </div>
 
-          <button
-            className="w-full md:w-auto flex-shrink-0 bg-yellow-400 hover:bg-yellow-500 text-indigo-900 font-bold py-3 px-8 rounded-xl shadow-lg transition duration-200 transform hover:scale-[1.02]"
-            onClick={() => navigate("/upgrade-premium")}
-          >
-            Go Premium Now
-          </button>
+            <button
+              className="bg-yellow-400 hover:bg-yellow-500 text-indigo-900 font-bold px-6 py-3 rounded-xl"
+              onClick={() => navigate("/upgrade-premium")}
+            >
+              Upgrade Now
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

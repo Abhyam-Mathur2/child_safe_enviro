@@ -1,255 +1,230 @@
-import React, { useState } from "react";
-// Assuming you are using a library like 'lucide-react' for icons
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Wind, Loader2 } from "lucide-react";
 
-// Mock implementation for external dependencies
-// In a real app, replace these with your actual imports (e.g., from shadcn/ui)
+// Simple Card UI
 const Card = ({ children, className = "" }) => (
-  <div className={`bg-white p-6 md:p-8 rounded-xl shadow-lg ${className}`}>
+  <div className={`bg-white p-6 md:p-8 rounded-xl shadow-md border ${className}`}>
     {children}
   </div>
 );
-const Button = ({ children, onClick, disabled = false, className = "" }) => (
+
+// Simple Button UI
+const Button = ({ children, onClick, disabled, className = "" }) => (
   <button
     onClick={onClick}
     disabled={disabled}
-    className={`w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 rounded-lg shadow-md transition duration-200 flex justify-center items-center space-x-2 ${
-      disabled ? "opacity-50 cursor-not-allowed" : ""
-    } ${className}`}
+    className={`w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-4 
+      rounded-lg shadow-md transition flex justify-center items-center space-x-2 ${
+        disabled ? "opacity-50 cursor-not-allowed" : ""
+      } ${className}`}
   >
     {children}
   </button>
 );
-const toast = {
-  success: (msg) => console.log("TOAST SUCCESS:", msg),
-  error: (msg) => console.error("TOAST ERROR:", msg),
-};
-const useNavigate = () => (path) => console.log("NAVIGATE:", path);
 
-// --- Constants from the original code (Interface removed) ---
-
-// Define WHO_LIMITS outside the component to avoid re-creation
 const WHO_LIMITS = {
-  pm2_5: 15, // µg/m³
-  pm10: 45, // µg/m³
-  no2: 25, // µg/m³
-  o3: 100, // µg/m³ - 8hr mean, using for comparison
-  so2: 40, // µg/m³
+  pm2_5: 15,
+  pm10: 45,
+  no2: 25,
+  o3: 100,
+  so2: 40,
 };
-// --------------------------------------------------------
 
-/**
- * Renders the Air Pollution data retrieval page.
- */
+const toast = {
+  success: (msg) => console.log("SUCCESS:", msg),
+  error: (msg) => console.error("ERROR:", msg),
+};
+
 function AirPollutionDataPage() {
-  const navigate = useNavigate();
-  // State variables are initialized without explicit types
   const [pollutionData, setPollutionData] = useState(null);
-  const [loadingPollution, setLoadingPollution] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [coords, setCoords] = useState(null);
 
-  // Helper function to get AQI color based on the original switch-case logic
+  const [locationStatus, setLocationStatus] = useState("red");
+  const mapRef = useRef(null);
+  const mapInstance = useRef(null);
+  const markerRef = useRef(null);
+
+  const OPEN_WEATHER_KEY = import.meta.env.VITE_OPENWEATHER_API_KEY;
+
+  // Initialize or update Google Map
+  useEffect(() => {
+    if (!coords || !window.google || !mapRef.current) return;
+
+    if (!mapInstance.current) {
+      mapInstance.current = new window.google.maps.Map(mapRef.current, {
+        center: { lat: coords.latitude, lng: coords.longitude },
+        zoom: 14,
+      });
+    } else {
+      mapInstance.current.setCenter({
+        lat: coords.latitude,
+        lng: coords.longitude,
+      });
+    }
+
+    if (markerRef.current) {
+      markerRef.current.setMap(null);
+    }
+
+    markerRef.current = new window.google.maps.Marker({
+      position: { lat: coords.latitude, lng: coords.longitude },
+      map: mapInstance.current,
+      title: "Your Location",
+    });
+  }, [coords]);
+
+  // Fetch AQI
+  const getPollutionData = () => {
+    if (!OPEN_WEATHER_KEY) {
+      toast.error("Missing VITE_OPENWEATHER_API_KEY in env");
+      return;
+    }
+    setLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        setCoords(coords);
+        setLocationStatus("green");
+
+        const url = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${coords.latitude}&lon=${coords.longitude}&appid=${OPEN_WEATHER_KEY}`;
+
+        const response = await fetch(url);
+        const json = await response.json();
+
+        const aqi = json.list[0].main.aqi;
+        const comp = json.list[0].components;
+
+        setPollutionData({
+          aqi,
+          components: comp,
+          description: "Live AQI from OpenWeather",
+        });
+
+        toast.success("Fetched AQI successfully!");
+        setLoading(false);
+      },
+      () => {
+        toast.error("Location permission denied");
+        setLocationStatus("red");
+        setLoading(false);
+      }
+    );
+  };
+
+  // AQI color
   const getAqiColor = (aqi) => {
     switch (aqi) {
       case 1:
-        return "text-green-600"; // Good
+        return "text-green-600";
       case 2:
-        return "text-yellow-600"; // Fair
+        return "text-yellow-600";
       case 3:
-        return "text-orange-600"; // Moderate
+        return "text-orange-600";
       case 4:
-        return "text-red-600"; // Poor
+        return "text-red-600";
       case 5:
-        return "text-purple-600"; // Very Poor
+        return "text-purple-600";
       default:
-        return "text-gray-500";
+        return "text-gray-600";
     }
   };
 
-  // Mock function to simulate fetching pollution data
-  const mockFetchPollutionData = (lat, lon) => {
-    // Simulate a successful API response
-    return {
-      aqi: Math.floor(Math.random() * 5) + 1, // 1-5
-      aqiLabel: ["Good", "Fair", "Moderate", "Poor", "Very Poor"][
-        Math.floor(Math.random() * 5)
-      ],
-      description:
-        "Mock data for current location. AQI indicates the air quality is suitable for outdoor activities.",
-      components: {
-        co: 450 + Math.random() * 50,
-        no: 5 + Math.random() * 5,
-        no2: 15 + Math.random() * 15,
-        o3: 80 + Math.random() * 40,
-        so2: 5 + Math.random() * 5,
-        pm2_5: 10 + Math.random() * 20, // Example: can be above WHO limit (15)
-        pm10: 30 + Math.random() * 30, // Example: can be above WHO limit (45)
-        nh3: 5 + Math.random() * 10,
-      },
-    };
-  };
-
-  const getPollutionData = async () => {
-    setLoadingPollution(true);
-    setPollutionData(null); // Clear previous data
-    try {
-      if (!navigator.geolocation) {
-        throw new Error("Geolocation is not supported by your browser.");
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords;
-
-          // In a real app, replace with actual Supabase/API call
-          const data = mockFetchPollutionData(latitude, longitude);
-
-          // The state update now relies on the inferred type from the mock data
-          setPollutionData(data);
-          toast.success(
-            `Air quality fetched for Lat: ${latitude.toFixed(
-              2
-            )}, Lon: ${longitude.toFixed(2)}`
-          );
-          setLoadingPollution(false);
-        },
-        (error) => {
-          console.error("Geolocation error:", error);
-          toast.error(
-            "Could not get your location. Please enable location access."
-          );
-          setLoadingPollution(false);
-        }
-      );
-    } catch (error) {
-      console.error("Error fetching pollution data:", error);
-      // Use standard JS error handling (checking for message property)
-      toast.error(error.message || "Failed to fetch pollution data");
-      setLoadingPollution(false);
-    }
-  };
-
-  // Functionality from renderPollutantComparison in the original code
+  // WHO comparison blocks
   const renderPollutantComparison = () => {
     if (!pollutionData) return null;
+
     return (
       <div className="space-y-2 mt-4">
-        {Object.keys(WHO_LIMITS).map((key) => {
-          // Use bracket notation since TS type-checking is gone
-          const value = pollutionData.components[key];
-          const limit = WHO_LIMITS[key];
-          const isAboveLimit = value > limit;
-
-          return (
-            <div
-              key={key}
-              className="flex justify-between items-center p-3 bg-gray-50 border border-gray-200 rounded-lg"
-            >
-              <div className="capitalize font-medium text-gray-700">
-                {key.replace("_", ".")}
-              </div>
-              <div
-                className={`font-bold ${
-                  isAboveLimit ? "text-red-600" : "text-green-600"
-                }`}
-              >
-                {value.toFixed(1)} µg/m³ (WHO: {limit})
-              </div>
+        {Object.keys(WHO_LIMITS).map((key) => (
+          <div
+            key={key}
+            className="flex justify-between items-center p-3 bg-gray-50 border rounded-lg"
+          >
+            <div className="capitalize font-medium text-gray-800">
+              {key.replace("_", ".")}
             </div>
-          );
-        })}
+            <div
+              className={`font-bold ${
+                pollutionData.components[key] > WHO_LIMITS[key]
+                  ? "text-red-600"
+                  : "text-green-600"
+              }`}
+            >
+              {pollutionData.components[key]} µg/m³ (WHO: {WHO_LIMITS[key]})
+            </div>
+          </div>
+        ))}
       </div>
     );
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* --- Header/Navigation Bar --- */}
+    <div className="min-h-screen bg-gray-100">
 
-      {/* --- Main Content Area --- */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-12">
-        {/* Data Retrieval Card */}
+      {/* Location Status Indicator */}
+      <div className="absolute top-4 right-4">
+        <div
+          className={`w-4 h-4 rounded-full ${
+            locationStatus === "green" ? "bg-green-500" : "bg-red-500"
+          }`}
+        ></div>
+      </div>
+
+      <main className="max-w-7xl mx-auto px-4 py-10">
         <Card className="max-w-xl mx-auto">
-          {/* Card Title Block */}
+
+          {/* Header */}
           <div className="flex items-center mb-6">
-            <div className="p-3 rounded-xl bg-green-100 mr-3 flex-shrink-0">
+            <div className="p-3 rounded-xl bg-green-100 mr-3">
               <Wind className="w-6 h-6 text-green-600" />
             </div>
+
             <div>
               <h2 className="text-2xl font-bold text-gray-900">Air Quality</h2>
-              <p className="text-sm text-gray-500">
-                Real-time pollution data based on your location
-              </p>
+              <p className="text-sm text-gray-600">Real-time AQI</p>
             </div>
           </div>
 
-          {/* Action Button */}
-          <Button
-            onClick={getPollutionData}
-            disabled={loadingPollution}
-            className="w-full mb-6"
-          >
-            {loadingPollution ? (
+          {/* Google Map */}
+          {coords && (
+            <div className="mb-6 h-56 rounded-lg overflow-hidden border bg-gray-200">
+              <div ref={mapRef} className="w-full h-full" />
+            </div>
+          )}
+
+          {/* Button */}
+          <Button onClick={getPollutionData} disabled={loading}>
+            {loading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                Fetching Data...
+                <Loader2 className="w-4 h-4 animate-spin" /> Fetching...
               </>
             ) : (
               "Get Current Air Quality"
             )}
           </Button>
 
-          {/* Pollution Data Display */}
+          {/* AQI Display */}
           {pollutionData && (
             <>
-              {/* AQI Summary */}
-              <div className="space-y-4">
-                <div className="p-4 bg-green-50 rounded-lg shadow-inner">
-                  <div className="text-sm font-medium text-gray-500 mb-1">
-                    Air Quality Index
-                  </div>
-                  <div
-                    className={`text-3xl font-extrabold ${getAqiColor(
-                      pollutionData.aqi
-                    )}`}
-                  >
-                    {pollutionData.aqiLabel} (AQI: {pollutionData.aqi})
-                  </div>
-                </div>
 
-                <p className="text-sm text-gray-600">
-                  {pollutionData.description}
-                </p>
 
-                {/* Pollutant Levels Grid */}
-                <div className="space-y-2 mt-4">
-                  <h3 className="text-lg font-bold text-gray-900 mb-2">
-                    Current Pollutant Concentrations ($\mu g/m^3$)
-                  </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {Object.entries(pollutionData.components).map(
-                      ([key, value]) => (
-                        <div
-                          key={key}
-                          className="p-3 bg-gray-100 border border-gray-200 rounded-lg text-center"
-                        >
-                          <div className="text-xs text-gray-500 mb-1">
-                            {key.toUpperCase()}
-                          </div>
-                          <div className="text-xl font-bold text-gray-800">
-                            {value.toFixed(1)}
-                          </div>
-                        </div>
-                      )
-                    )}
+              <p className="text-sm text-gray-700 mt-2">
+                {pollutionData.description}
+              </p>
+
+              {/* Pollutants Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4">
+                {Object.entries(pollutionData.components).map(([key, value]) => (
+                  <div key={key} className="p-3 bg-white border rounded-lg text-center">
+                    <div className="text-xs text-gray-500">{key.toUpperCase()}</div>
+                    <div className="text-xl font-bold text-gray-900">{value}</div>
                   </div>
-                </div>
+                ))}
               </div>
 
               {/* WHO Comparison */}
-              <div className="mt-6 pt-4 border-t border-gray-200">
-                <h3 className="text-xl font-bold text-gray-900 mb-3">
-                  WHO Guideline Comparison
-                </h3>
+              <div className="mt-6 pt-4 border-t">
                 {renderPollutantComparison()}
               </div>
             </>
