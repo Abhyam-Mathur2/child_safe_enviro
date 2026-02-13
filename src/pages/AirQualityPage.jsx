@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Wind, Loader2 } from "lucide-react";
+import { auth } from "../firebase";
+import { awardXP, XP_ACTIONS } from "../lib/gamification";
 
 // Simple Card UI
 const Card = ({ children, className = "" }) => (
@@ -100,6 +102,12 @@ function AirPollutionDataPage() {
           components: comp,
           description: "Live AQI from OpenWeather",
         });
+
+        // Award XP
+        const user = auth.currentUser;
+        if (user) {
+          await awardXP(user.uid, XP_ACTIONS.CHECK_AQI);
+        }
 
         toast.success("Fetched AQI successfully!");
         setLoading(false);

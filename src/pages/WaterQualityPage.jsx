@@ -4,6 +4,7 @@ import { auth, db } from "../firebase";
 import { doc, getDoc } from "firebase/firestore";
 import waterData from "../data/waterQuality.json";
 import { ArrowLeft, Droplets } from "lucide-react";
+import { awardXP, XP_ACTIONS } from "../lib/gamification";
 
 const WaterQualityPage = () => {
   const navigate = useNavigate();
@@ -44,13 +45,21 @@ const WaterQualityPage = () => {
   );
 
 
-  const handleCitySelect = (city) => {
+  const handleCitySelect = async (city) => {
     setSelectedCity(city);
     setSearchTerm("");
     setShowDropdown(false);
 
     const found = waterData.cities.find((c) => c.name === city);
-    if (found) setWaterQuality(found.waterQuality);
+    if (found) {
+      setWaterQuality(found.waterQuality);
+      
+      // Award XP
+      const user = auth.currentUser;
+      if (user) {
+        await awardXP(user.uid, XP_ACTIONS.CHECK_WATER);
+      }
+    }
   };
 
   return (

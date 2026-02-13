@@ -4,7 +4,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Heart, ArrowLeft, LogOut, ArrowRight, TrendingUp } from "lucide-react";
 
 import { auth, db } from "../firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
+import { Star } from "lucide-react";
 
 const Navbar = () => {
   const location = useLocation();
@@ -12,39 +13,27 @@ const Navbar = () => {
 
   const [isPremium, setIsPremium] = useState(false);
   const [checkingSub, setCheckingSub] = useState(true);
-
+  const [userProfile, setUserProfile] = useState(null);
 
   useEffect(() => {
-    const checkSub = async () => {
-      try {
-        const user = auth.currentUser;
-        if (!user) {
-          setIsPremium(false);
-          setCheckingSub(false);
-          return;
-        }
-
-        const ref = doc(db, "users", user.uid);
-        const snap = await getDoc(ref);
-
-        if (snap.exists()) {
-          const data = snap.data();
+    let unsub = () => {};
+    const user = auth.currentUser;
+    if (user) {
+      unsub = onSnapshot(doc(db, "users", user.uid), (doc) => {
+        if (doc.exists()) {
+          const data = doc.data();
+          setUserProfile(data);
           const premium =
             data.subscriptionActive === true &&
             data.subscriptionStatus === true;
-
           setIsPremium(premium);
-        } else {
-          setIsPremium(false);
         }
-      } catch {
-        setIsPremium(false);
-      } finally {
         setCheckingSub(false);
-      }
-    };
-
-    checkSub();
+      });
+    } else {
+      setCheckingSub(false);
+    }
+    return () => unsub();
   }, []);
 
 
@@ -135,25 +124,37 @@ const Navbar = () => {
 
   if (isDashboardRoute) {
     return (
-      <nav className="bg-white border-b border-gray-100 p-4 sticky top-0 z-50 shadow-md">
+      <nav className="bg-white/80 backdrop-blur-md border-b border-gray-100 p-4 sticky top-0 z-50 shadow-sm">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
           <Logo path="/dashboard" />
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-4">
+            {userProfile && (
+              <div className="hidden md:flex items-center bg-indigo-50 px-3 py-1.5 rounded-full border border-indigo-100">
+                <div className="flex items-center justify-center w-6 h-6 bg-indigo-600 rounded-full text-[10px] font-bold text-white mr-2">
+                  Lvl {userProfile.level || 1}
+                </div>
+                <div className="flex items-center text-xs font-bold text-indigo-700">
+                  <Star className="w-3 h-3 mr-1 fill-indigo-600" />
+                  {userProfile.xp || 0} XP
+                </div>
+              </div>
+            )}
+
             {!checkingSub && !isPremium && (
               <Link
                 to="/upgrade-premium"
-                className="flex items-center text-sm font-semibold text-white bg-pink-500 px-3 py-1.5 rounded-full shadow-md hover:bg-pink-600 transition"
+                className="flex items-center text-xs font-bold text-white bg-gradient-to-r from-pink-500 to-rose-500 px-4 py-2 rounded-xl shadow-lg shadow-rose-200 hover:scale-105 transition active:scale-95"
                 title="Upgrade to Premium"
               >
-                <TrendingUp className="w-4 h-4 mr-1" /> Premium
+                <TrendingUp className="w-3.5 h-3.5 mr-1.5" /> GO PREMIUM
               </Link>
             )}
 
             {/* SIGN OUT */}
             <button
               onClick={handleSignOut}
-              className="p-2 rounded-full text-gray-500 hover:bg-red-50 hover:text-red-600 transition"
+              className="p-2 rounded-xl text-gray-400 hover:bg-red-50 hover:text-red-500 transition-colors border border-transparent hover:border-red-100"
               title="Sign Out"
             >
               <LogOut className="w-5 h-5" />

@@ -15,6 +15,7 @@ import {
   getDocs,
 } from "firebase/firestore";
 import { fetchWeatherAndAqi, generateReport } from "../lib/reportApi";
+import { api } from "../lib/api";
 
 import {
   ResponsiveContainer,
@@ -201,30 +202,35 @@ export default function HealthReportPage() {
     (async () => {
       setStage("Generating detailed doctor-style report...");
       try {
-        const payload = {
-          userAnswers: {
-            ...latestReport.answers ? latestReport.answers : latestReport, // compatibility
-            name: latestReport?.answers?.name || latestReport?.name || auth.currentUser?.displayName || "User",
-          },
-          weather: environment?.weather || null,
-          aqi: environment?.aqi || null,
-          city: latestReport?.city || "",
-        };
+        const user = auth.currentUser;
+        if (!user) return;
 
-        let reportText = await generateReport(payload);
+        // Call our new Backend API
+        const reportData = await api.reports.generate(user.uid);
 
-        // sanitize — remove tags/think/code fences if present
-        reportText = reportText
-          .replace(/<think>[\s\S]*?<\/think>/gi, "")
-          .replace(/```[\s\S]*?```/gi, "")
-          .replace(/<<.*?>>/g, "")
-          .replace(/\*\*/g, "")
-          .trim();
+        // Format the JSON report data into text for display
+        let reportText = "";
+        if (reportData.summary) reportText += `**Summary:**\n${reportData.summary}\n\n`;
+        if (reportData.risk_level) reportText += `**Risk Level:** ${reportData.risk_level}\n\n`;
+
+        if (reportData.detailed_analysis) {
+          reportText += `**Detailed Analysis:**\n${reportData.detailed_analysis}\n\n`;
+          reportText += `**Future Prediction:**\n${reportData.future_prediction}\n\n`;
+          reportText += `**Dietary Advice:**\n${reportData.dietary_advice}\n\n`;
+        }
+
+        if (reportData.recommendations && Array.isArray(reportData.recommendations)) {
+          reportText += `**Recommendations:**\n- ${reportData.recommendations.join("\n- ")}\n\n`;
+        }
+
+        if (reportData.upgrade_message) {
+          reportText += `\n\n🔒 **Premium Only:** ${reportData.upgrade_message}`;
+        }
 
         setAiText(reportText || "No analysis available.");
       } catch (err) {
         console.error("generateReport error:", err);
-        setAiText("Unable to generate report at this time.");
+        setAiText("Unable to generate report at this time. Please ensure the backend server is running.");
       } finally {
         setLoading(false);
         setStage("");
@@ -302,56 +308,56 @@ export default function HealthReportPage() {
   }, [userReports]);
 
   // ---------------- PDF download (captures charts + report) ----------------
-const downloadPDF = async () => {
-  try {
-    const element = reportRef.current;
-    if (!element) {
-      console.error("No reportRef found");
-      return;
-    }
+  const downloadPDF = async () => {
+    try {
+      const element = reportRef.current;
+      if (!element) {
+        console.error("No reportRef found");
+        return;
+      }
 
-    // WAIT for charts to fully render
-    await new Promise((resolve) => setTimeout(resolve, 800));
+      // WAIT for charts to fully render
+      await new Promise((resolve) => setTimeout(resolve, 800));
 
-    // Use a higher scale for crisp charts
-    const canvas = await html2canvas(element, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true,
-      logging: false,
-      windowWidth: document.documentElement.scrollWidth,
-    });
+      // Use a higher scale for crisp charts
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        windowWidth: document.documentElement.scrollWidth,
+      });
 
-    const imgData = canvas.toDataURL("image/png");
-    const pdf = new jsPDF("p", "mm", "a4");
+      const imgData = canvas.toDataURL("image/png");
+      const pdf = new jsPDF("p", "mm", "a4");
 
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = pdf.internal.pageSize.getHeight();
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
 
-    // Calculate the image height based on the pdf width
-    const imgWidth = pdfWidth;
-    const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+      // Calculate the image height based on the pdf width
+      const imgWidth = pdfWidth;
+      const imgHeight = (canvas.height * pdfWidth) / canvas.width;
 
-    let heightLeft = imgHeight;
-    let position = 0;
+      let heightLeft = imgHeight;
+      let position = 0;
 
-    // Add first page
-    pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-    heightLeft -= pdfHeight;
-
-    // Additional pages if content is long
-    while (heightLeft > 0) {
-      position = heightLeft - imgHeight;
-      pdf.addPage();
+      // Add first page
       pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
       heightLeft -= pdfHeight;
-    }
 
-    pdf.save(`Health_Report_${Date.now()}.pdf`);
-  } catch (err) {
-    console.error("PDF generation error:", err);
-  }
-};
+      // Additional pages if content is long
+      while (heightLeft > 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
+        heightLeft -= pdfHeight;
+      }
+
+      pdf.save(`Health_Report_${Date.now()}.pdf`);
+    } catch (err) {
+      console.error("PDF generation error:", err);
+    }
+  };
 
 
   // ---------------- UI fallback states ----------------

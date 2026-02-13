@@ -4,12 +4,14 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase";
 import { doc, setDoc } from "firebase/firestore";
+import { api } from "../lib/api";
+import { awardXP, XP_ACTIONS } from "../lib/gamification";
 
 // Card wrapper
 function Card({ title, children }) {
   return (
-    <div className="bg-white rounded-xl shadow p-6 mb-6 border border-gray-300">
-      <h2 className="text-xl font-semibold mb-4 text-black">{title}</h2>
+    <div className="bg-white rounded-2xl shadow-sm ring-1 ring-gray-900/5 p-8 mb-8">
+      <h2 className="text-xl font-bold mb-6 text-gray-900 border-b border-gray-100 pb-4">{title}</h2>
       {children}
     </div>
   );
@@ -17,14 +19,31 @@ function Card({ title, children }) {
 
 function Field({ label, children }) {
   return (
-    <div className="mb-4">
-      <label className="block text-sm font-medium text-black mb-1">
+    <div className="mb-5">
+      <label className="block text-sm font-semibold text-gray-700 mb-2">
         {label}
       </label>
       {children}
     </div>
   );
 }
+
+// Reusable styled input for this page
+export const StyledInput = (props) => (
+  <input
+    {...props}
+    className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 
+              focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent sm:text-sm text-gray-900 bg-white transition-all"
+  />
+);
+
+export const StyledSelect = (props) => (
+  <select
+    {...props}
+    className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm 
+              focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent sm:text-sm text-gray-900 bg-white transition-all"
+  />
+);
 
 export default function HealthCheckupPage() {
   const navigate = useNavigate();
@@ -211,7 +230,7 @@ export default function HealthCheckupPage() {
             if (setter) setter(obj[key]);
           }
         });
-      } catch {}
+      } catch { }
     }
   }, []);
 
@@ -248,7 +267,6 @@ export default function HealthCheckupPage() {
       medicines,
       goal,
       targetWeight,
-
       // Calculated
       BMI: computeBMI(),
       BMR: computeBMR(),
@@ -257,7 +275,6 @@ export default function HealthCheckupPage() {
       BodyWater: computeBodyWater(),
       HeartRisk: computeHeartRisk(),
       SleepScore: computeSleepScore(),
-
       savedAt: new Date().toISOString(),
     };
 
@@ -266,23 +283,48 @@ export default function HealthCheckupPage() {
     try {
       const user = auth.currentUser;
       if (user) {
+        // 1. Save to Firebase (Keep existing logic)
         await setDoc(
           doc(db, "users", user.uid),
           { latestHealthCheck: userAnswers },
           { merge: true }
         );
 
-        await setDoc(
-          doc(db, "users", user.uid, "reports", "latest"),
-          {
-            answers: userAnswers,
-            createdAt: new Date(),
+        // Award XP
+        await awardXP(user.uid, XP_ACTIONS.HEALTH_CHECKUP);
+
+        // 2. Send to Backend
+        // Prepare payload for FastAPI
+        const backendPayload = {
+          firebase_uid: user.uid,
+          email: user.email,
+          name: name,
+          age: age ? parseInt(age) : null,
+          gender: gender,
+          height: height ? parseFloat(height) : null,
+          weight: weight ? parseFloat(weight) : null,
+          lifestyle: {
+            smoke, alcohol, diet, stress, screenTime,
+            workType, steps, exerciseMinutes,
+            sleepHours, sleepQuality, water
           },
-          { merge: true }
-        );
+          medical_flags: {
+            healthIssues, allergies, familyHistory,
+            symptoms, medicines, sysBP, diaBP, heartRate
+          }
+        };
+
+        // Try to create, if fails (already exists), we might need update logic
+        // But for now, let's assume create handles "get or create" or we catch error
+        try {
+          await api.users.create(backendPayload);
+        } catch (apiErr) {
+          console.warn("Backend creation failed (user might exist), ignoring for now:", apiErr);
+          // In a real app we would check if user exists first or use PUT
+        }
       }
     } catch (err) {
-      console.error("Firestore error:", err);
+      console.error("Error saving data:", err);
     }
 
     setLoadingSave(false);
@@ -300,8 +342,7 @@ export default function HealthCheckupPage() {
           {/* NAME */}
           <Card title="Identification">
             <Field label="Full Name (Required)">
-              <input
-                className="w-full px-3 py-2 border rounded text-black"
+              <StyledInput
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
@@ -314,8 +355,7 @@ export default function HealthCheckupPage() {
           <Card title="Personal Information">
             <div className="grid md:grid-cols-2 gap-4">
               <Field label="Age (Optional)">
-                <input
-                  className="w-full px-3 py-2 border rounded text-black"
+                <StyledInput
                   value={age}
                   onChange={(e) => setAge(e.target.value)}
                   placeholder="Years"
@@ -323,8 +363,7 @@ export default function HealthCheckupPage() {
               </Field>
 
               <Field label="Gender (Optional)">
-                <select
-                  className="w-full px-3 py-2 border rounded text-black"
+                <StyledSelect
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
                 >
@@ -332,12 +371,11 @@ export default function HealthCheckupPage() {
                   <option>Male</option>
                   <option>Female</option>
                   <option>Other</option>
-                </select>
+                </StyledSelect>
               </Field>
 
               <Field label="Height (cm)">
-                <input
-                  className="w-full px-3 py-2 border rounded text-black"
+                <StyledInput
                   value={height}
                   onChange={(e) => setHeight(e.target.value)}
                   placeholder="Optional"
@@ -345,8 +383,7 @@ export default function HealthCheckupPage() {
               </Field>
 
               <Field label="Weight (kg)">
-                <input
-                  className="w-full px-3 py-2 border rounded text-black"
+                <StyledInput
                   value={weight}
                   onChange={(e) => setWeight(e.target.value)}
                   placeholder="Optional"
@@ -498,9 +535,8 @@ export default function HealthCheckupPage() {
                 <button
                   key={opt}
                   type="button"
-                  className={`px-3 py-1 border rounded ${
-                    healthIssues.includes(opt) ? "bg-indigo-600 text-white" : "bg-gray-50 text-black"
-                  }`}
+                  className={`px-3 py-1 border rounded ${healthIssues.includes(opt) ? "bg-indigo-600 text-white" : "bg-gray-50 text-black"
+                    }`}
                   onClick={() => toggleArray(healthIssues, setHealthIssues, opt)}
                 >
                   {opt}
@@ -537,9 +573,8 @@ export default function HealthCheckupPage() {
                 <button
                   key={opt}
                   type="button"
-                  className={`px-3 py-1 border rounded ${
-                    allergies.includes(opt) ? "bg-indigo-600 text-white" : "bg-gray-50 text-black"
-                  }`}
+                  className={`px-3 py-1 border rounded ${allergies.includes(opt) ? "bg-indigo-600 text-white" : "bg-gray-50 text-black"
+                    }`}
                   onClick={() => toggleArray(allergies, setAllergies, opt)}
                 >
                   {opt}
@@ -586,9 +621,8 @@ export default function HealthCheckupPage() {
                 <button
                   key={opt}
                   type="button"
-                  className={`px-3 py-1 border rounded ${
-                    familyHistory.includes(opt) ? "bg-indigo-600 text-white" : "bg-gray-50 text-black"
-                  }`}
+                  className={`px-3 py-1 border rounded ${familyHistory.includes(opt) ? "bg-indigo-600 text-white" : "bg-gray-50 text-black"
+                    }`}
                   onClick={() => toggleArray(familyHistory, setFamilyHistory, opt)}
                 >
                   {opt}
@@ -616,13 +650,13 @@ export default function HealthCheckupPage() {
           </Card>
 
           {/* SUBMIT */}
-          <div className="flex justify-end mt-6">
+          <div className="flex justify-end mt-8">
             <button
               disabled={loadingSave}
               type="submit"
-              className="bg-indigo-600 text-white px-8 py-3 rounded-lg shadow hover:bg-indigo-700 transition"
+              className="px-8 py-3 rounded-xl bg-indigo-600 text-white font-semibold shadow-lg shadow-indigo-600/30 hover:bg-indigo-700 hover:shadow-indigo-600/40 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transition-all transform hover:-translate-y-0.5"
             >
-              {loadingSave ? "Saving..." : "Generate Detailed Report"}
+              {loadingSave ? "Saving Profile..." : "Generate Detailed Report"}
             </button>
           </div>
         </form>

@@ -1,18 +1,21 @@
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getAnalytics } from "firebase/analytics";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDxr01j-y6xzMcbuiwDAGs-uiX8Rkw_xuo",
-  authDomain: "childsafe-84060.firebaseapp.com",
-  projectId: "childsafe-84060",
-  storageBucket: "childsafe-84060.firebasestorage.app",
-  messagingSenderId: "1048086018424",
-  appId: "1:1048086018424:web:e533421963b8e70bf6708d",
-  measurementId: "G-W92CTM9D8Y",
+  apiKey: "AIzaSyBxX-SrNOb4bAOr2O02oEzK3tRNySmEE94",
+  authDomain: "childsafe-15b8a.firebaseapp.com",
+  projectId: "childsafe-15b8a",
+  storageBucket: "childsafe-15b8a.firebasestorage.app",
+  messagingSenderId: "683680448850",
+  appId: "1:683680448850:web:4382670b44afb2ac093a8b",
+  measurementId: "G-02L0DMD38N"
 };
 
 const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
 
 export const auth = getAuth(app);
-export const db = getFirestore(app); 
+export const db = getFirestore(app);
+export { analytics };
